@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.14](https://github.com/kantord/optative/compare/optative-script-v0.0.13...optative-script-v0.0.14) - 2026-12-09
+
+### Fixed
+
+- *(deps)* update rust crate rquickjs to 0.15 ([#156](https://github.com/kantord/optative/pull/156))
+- *(deps)* update oxc to 0.162.0 ([#128](https://github.com/kantord/optative/pull/128))
+
 ## [0.0.13](https://github.com/kantord/optative/compare/optative-script-v0.0.12...optative-script-v0.0.13) - 2026-10-03
 
 ### Fixed

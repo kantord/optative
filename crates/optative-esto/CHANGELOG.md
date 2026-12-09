@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.13](https://github.com/kantord/optative/compare/esto-v0.0.12...esto-v0.0.13) - 2026-12-09
+
+### Fixed
+
+- *(deps)* update rust crate rquickjs to 0.15 ([#156](https://github.com/kantord/optative/pull/156))
+- *(deps)* update rust crate notify to v9 ([#153](https://github.com/kantord/optative/pull/153))
+
 ## [0.0.12](https://github.com/kantord/optative/compare/esto-v0.0.11...esto-v0.0.12) - 2026-10-03
 
 ### Fixed

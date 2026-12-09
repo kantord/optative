@@ -353,7 +353,7 @@ checksum = "f0440157235aa4badd45ea073af8de2ba44ffead74bf8a7833b215533c36f08e"
 
 [[package]]
 name = "esto"
-version = "0.0.12"
+version = "0.0.13"
 dependencies = [
  "clap",
  "glob",
@@ -935,7 +935,7 @@ dependencies = [
 
 [[package]]
 name = "optative-process-pool"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "nix",
  "optative",
@@ -949,7 +949,7 @@ dependencies = [
 
 [[package]]
 name = "optative-script"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "optative",
  "oxc_allocator",
@@ -967,7 +967,7 @@ dependencies = [
 
 [[package]]
 name = "optative-script-mdx"
-version = "0.0.7"
+version = "0.0.8"
 dependencies = [
  "markdown",
  "optative-script",

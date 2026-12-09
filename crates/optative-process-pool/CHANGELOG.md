@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.10](https://github.com/kantord/optative/compare/optative-process-pool-v0.0.9...optative-process-pool-v0.0.10) - 2026-12-09
+
+### Fixed
+
+- *(deps)* update rust crate nix to 0.32 ([#143](https://github.com/kantord/optative/pull/143))
+
 ## [0.0.9](https://github.com/kantord/optative/compare/optative-process-pool-v0.0.8...optative-process-pool-v0.0.9) - 2026-07-25
 
 ### Added
