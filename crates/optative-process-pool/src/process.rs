@@ -20,7 +20,7 @@ const INITIAL_RESPAWN_BACKOFF: Duration = Duration::from_millis(200);
 /// retried occasionally instead of backing off forever.
 const MAX_RESPAWN_BACKOFF: Duration = Duration::from_secs(5);
 
-/// A child that stays up at least this long is considered to have recovered;
+/// A child seen running at least this long after its spawn is considered to have recovered;
 /// its next crash restarts the backoff sequence from scratch instead of
 /// continuing to escalate.
 const RESPAWN_BACKOFF_RESET_UPTIME: Duration = Duration::from_secs(1);
@@ -58,6 +58,9 @@ pub struct ProcessState {
     /// When this child was spawned, used to decide whether a future crash
     /// should escalate backoff or reset it.
     spawned_at: Instant,
+    /// When a reconcile last found this child running. Uptime is measured to
+    /// here because the exit itself may be noticed much later.
+    last_seen_running: Instant,
     /// Consecutive crash count not yet redeemed by a stable uptime.
     restart_count: u32,
     /// Earliest time a respawn may happen; `None` means respawn is allowed
@@ -185,11 +188,13 @@ pub(super) fn spawn_process(
         spawn_stdin_thread(stdin, event_rx);
     }
 
+    let spawned_at = Instant::now();
     Ok(ProcessState {
         child,
         event_tx,
         last_sent_props: None,
-        spawned_at: Instant::now(),
+        spawned_at,
+        last_seen_running: spawned_at,
         restart_count: 0,
         next_respawn_at: None,
     })
@@ -239,7 +244,9 @@ impl Lifecycle for ProcessSource {
                 }
             }
 
-            let uptime = now.saturating_duration_since(state.spawned_at);
+            let uptime = state
+                .last_seen_running
+                .saturating_duration_since(state.spawned_at);
             let restart_count = if uptime >= RESPAWN_BACKOFF_RESET_UPTIME {
                 1
             } else {
@@ -260,10 +267,13 @@ impl Lifecycle for ProcessSource {
                 new_state.last_sent_props = Some(p);
             }
             *state = new_state;
-        } else if let Some(p) = self.props {
-            if state.last_sent_props.as_ref() != Some(&p) {
-                let _ = state.event_tx.send(p.clone());
-                state.last_sent_props = Some(p);
+        } else {
+            state.last_seen_running = Instant::now();
+            if let Some(p) = self.props {
+                if state.last_sent_props.as_ref() != Some(&p) {
+                    let _ = state.event_tx.send(p.clone());
+                    state.last_sent_props = Some(p);
+                }
             }
         }
         Ok(())
@@ -519,9 +529,32 @@ mod tests {
         }
 
         #[test]
+        fn reconcile_self_does_not_count_time_spent_dead_as_uptime() {
+            let (mut tx, _rx) = mpsc::channel();
+            let spec = crash_spec("crashloop-dead-time");
+
+            let mut state = spec
+                .clone()
+                .enter(&mut (), &mut tx)
+                .expect("enter must succeed");
+            state.restart_count = 4;
+            // The child exits at once, but nothing looks at it for longer than
+            // the reset uptime.
+            std::thread::sleep(RESPAWN_BACKOFF_RESET_UPTIME + Duration::from_millis(100));
+
+            spec.reconcile_self(&mut state, &mut (), &mut tx)
+                .expect("respawn should succeed");
+            assert_eq!(
+                state.restart_count, 5,
+                "a child that crashed at once must escalate the streak, however late that is noticed"
+            );
+        }
+
+        #[test]
         fn reconcile_self_resets_restart_count_after_stable_uptime() {
             let (mut tx, _rx) = mpsc::channel();
-            let spec = crash_spec("crashloop-reset");
+            let mut spec = crash_spec("crashloop-reset");
+            spec.args = vec!["-c".to_string(), "exec sleep 60".to_string()];
 
             let mut state = spec
                 .clone()
@@ -532,8 +565,11 @@ mod tests {
             state.restart_count = 5;
             state.spawned_at =
                 Instant::now() - RESPAWN_BACKOFF_RESET_UPTIME - Duration::from_millis(50);
-            std::thread::sleep(Duration::from_millis(50));
-            assert!(matches!(state.child.try_wait(), Ok(Some(_))));
+            spec.clone()
+                .reconcile_self(&mut state, &mut (), &mut tx)
+                .expect("reconciling a running child should succeed");
+            state.child.kill().expect("kill must succeed");
+            state.child.wait().expect("wait must succeed");
 
             spec.reconcile_self(&mut state, &mut (), &mut tx)
                 .expect("respawn should succeed");
@@ -541,6 +577,7 @@ mod tests {
                 state.restart_count, 1,
                 "a stable uptime should reset the crash streak instead of escalating it"
             );
+            ProcessSource::exit(state, &mut (), &mut tx).expect("exit must succeed");
         }
 
         #[test]
