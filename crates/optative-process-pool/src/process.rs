@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use optative::Lifecycle;
 
-use super::{StreamItem, StreamKind};
+use super::{StreamItem, StreamKind, owned_child};
 
 /// How long [`Lifecycle::exit`] waits for SIGTERM before escalating to SIGKILL.
 pub const SHUTDOWN_GRACE_PERIOD: Duration = Duration::from_secs(10);
@@ -164,10 +164,10 @@ pub(super) fn spawn_process(
     // Each child leads its own process group (pgid == its pid) so exit() can
     // signal the whole group, reaching grandchildren the child doesn't forward
     // signals to. Trade-off: terminal-generated signals (Ctrl-C) no longer
-    // reach children; teardown is exclusively exit()-driven.
+    // reach children; see `owned_child` for how they stop when exit() never runs.
     std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
 
-    let mut child = match cmd.spawn() {
+    let mut child = match owned_child::spawn(cmd) {
         Ok(c) => c,
         Err(e) => {
             return Err(SpawnError::ProcessSpawnFailed { bin, source: e });
@@ -229,7 +229,7 @@ impl Lifecycle for ProcessSource {
         _ctx: &mut (),
         output: &mut Self::Output,
     ) -> Result<(), Self::Error> {
-        if matches!(state.child.try_wait(), Ok(Some(_))) {
+        if matches!(owned_child::try_wait(&mut state.child), Ok(Some(_))) {
             let now = Instant::now();
             if let Some(next_respawn_at) = state.next_respawn_at {
                 if now < next_respawn_at {
@@ -283,15 +283,14 @@ impl Lifecycle for ProcessSource {
 
         let deadline = Instant::now() + SHUTDOWN_GRACE_PERIOD;
         while Instant::now() < deadline {
-            match state.child.try_wait() {
+            match owned_child::try_wait(&mut state.child) {
                 Ok(Some(_)) => return Ok(()),
                 Ok(None) => thread::sleep(Duration::from_millis(50)),
                 Err(_) => break,
             }
         }
 
-        let _ = nix::sys::signal::killpg(pgid, nix::sys::signal::Signal::SIGKILL);
-        let _ = state.child.wait();
+        owned_child::kill(&mut state.child);
         Ok(())
     }
 }
