@@ -1,12 +1,14 @@
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 
 #[cfg(not(unix))]
 compile_error!("optative-process-pool currently only supports Unix targets");
 
+mod owned_child;
 mod process;
 mod resource;
 mod supervisor;
 
+pub use owned_child::terminate_all;
 pub use process::{
     ProcessIdentity, ProcessSource, ProcessState, SHUTDOWN_GRACE_PERIOD, SpawnError,
 };

@@ -143,7 +143,8 @@ impl ProcessSupervisor {
     /// Dropping a `ProcessSupervisor` does not do this on its own: `Child`'s
     /// own `Drop` never kills its process, so call this explicitly before
     /// the owning program exits or re-execs — otherwise every process it's
-    /// still tracking is abandoned rather than torn down.
+    /// still tracking is abandoned rather than torn down. For a program that
+    /// ends without the chance to call this, see [`crate::terminate_all`].
     pub fn shutdown_all(&mut self) -> ReconcileErrors<ProcessIdentity, SpawnError> {
         self.reconcile(vec![])
     }
