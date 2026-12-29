@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.11](https://github.com/kantord/optative/compare/optative-process-pool-v0.0.10...optative-process-pool-v0.0.11) - 2026-12-29
+
+### Added
+
+- *(process-pool)* stop processes when the program that started them dies ([#178](https://github.com/kantord/optative/pull/178))
+
+### Fixed
+
+- *(process-pool)* keep backing off when a process crashes repeatedly ([#180](https://github.com/kantord/optative/pull/180))
+
 ## [0.0.10](https://github.com/kantord/optative/compare/optative-process-pool-v0.0.9...optative-process-pool-v0.0.10) - 2026-12-09
 
 ### Fixed

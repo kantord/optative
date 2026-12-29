@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.14](https://github.com/kantord/optative/compare/esto-v0.0.13...esto-v0.0.14) - 2026-12-29
+
+### Other
+
+- updated the following local packages: optative-script, optative-script-mdx
+
 ## [0.0.13](https://github.com/kantord/optative/compare/esto-v0.0.12...esto-v0.0.13) - 2026-12-09
 
 ### Fixed
