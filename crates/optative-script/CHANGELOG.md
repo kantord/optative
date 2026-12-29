@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.15](https://github.com/kantord/optative/compare/optative-script-v0.0.14...optative-script-v0.0.15) - 2026-12-29
+
+### Fixed
+
+- *(deps)* update oxc to 0.165.0 ([#168](https://github.com/kantord/optative/pull/168))
+
 ## [0.0.14](https://github.com/kantord/optative/compare/optative-script-v0.0.13...optative-script-v0.0.14) - 2026-12-09
 
 ### Fixed
