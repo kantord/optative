@@ -18,7 +18,7 @@ use std::ops::Range;
 use markdown::mdast::Node;
 use markdown::unist::Position;
 use markdown::{MdxSignal, ParseOptions};
-use optative_script::content_mapper::{MapError, VirtualFile};
+use optative_script::content_mapper::{Language, MapError, VirtualFile};
 
 /// Placeholder path oxc's `SourceType::from_path` uses to infer "parse as
 /// TSX" for the synthesized intermediate source. Never surfaced to the user
@@ -110,7 +110,7 @@ pub fn lower(source: &str, path: &str) -> Result<VirtualFile, LowerError> {
     let root_children: &[Node] = tree.children().map(Vec::as_slice).unwrap_or(&[]);
     let (root_section, esm_statements) = build_root_section(source, path, root_children)?;
 
-    let mut out = VirtualFile::default();
+    let mut out = VirtualFile::new(Language::Tsx);
     for stmt in &esm_statements {
         out.push_verbatim(source, stmt.clone());
         out.push_generated("\n");

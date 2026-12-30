@@ -24,9 +24,29 @@ const VERBATIM: u8 = 0;
 /// JSON-RPC's "method not found".
 const METHOD_NOT_FOUND: i32 = -32601;
 
-/// TypeScript generated from a file of another format.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// The language the compiler reads a [`VirtualFile`] as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Language {
+    /// Type annotations are allowed.
+    Tsx,
+    /// Plain JavaScript, checked only when `checkJs` is on, and by the looser rules
+    /// TypeScript has for code that carries no types.
+    Jsx,
+}
+
+impl Language {
+    fn extension(self) -> &'static str {
+        match self {
+            Self::Tsx => ".tsx",
+            Self::Jsx => ".jsx",
+        }
+    }
+}
+
+/// Code generated from a file of another format.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VirtualFile {
+    language: Language,
     text: String,
     spans: Vec<Span>,
 }
@@ -40,6 +60,14 @@ struct Span {
 }
 
 impl VirtualFile {
+    pub fn new(language: Language) -> Self {
+        Self {
+            language,
+            text: String::new(),
+            spans: Vec::new(),
+        }
+    }
+
     /// Appends generated code, which has no counterpart in the original file.
     pub fn push_generated(&mut self, code: &str) {
         self.text.push_str(code);
@@ -81,7 +109,7 @@ pub struct MapError {
 /// Answers a TypeScript compiler's requests until it closes `input`.
 ///
 /// `source_name` prefixes the codes of errors `transform` returns. `transform` gets
-/// a file's path and content; its output is read as TSX.
+/// a file's path and content.
 pub fn serve(
     source_name: &str,
     transform: impl Fn(&str, &str) -> Result<VirtualFile, MapError>,
@@ -126,12 +154,12 @@ fn transform_result(result: Result<VirtualFile, MapError>) -> Value {
     match result {
         Ok(file) => json!({
             "text": file.text,
-            "extension": ".tsx",
+            "extension": file.language.extension(),
             "mappings": file.mappings(),
         }),
         Err(error) => json!({
             "text": "",
-            "extension": ".tsx",
+            "extension": Language::Tsx.extension(),
             "diagnostics": [{
                 "messageText": error.message,
                 "start": error.range.start,
@@ -204,7 +232,7 @@ mod tests {
     fn verbatim_code_is_mapped_in_bytes() {
         let answers = exchange(
             |_, original| {
-                let mut file = VirtualFile::default();
+                let mut file = VirtualFile::new(Language::Jsx);
                 file.push_generated("const x = ");
                 file.push_verbatim(original, 4..original.len());
                 Ok(file)
@@ -217,7 +245,7 @@ mod tests {
             answers[0]["result"],
             json!({
                 "text": "const x =  ",
-                "extension": ".tsx",
+                "extension": ".jsx",
                 "mappings": [[10, 1, 4, 1, 0]],
             })
         );
@@ -243,7 +271,7 @@ mod tests {
     #[test]
     fn unknown_requests_get_an_error_and_notifications_no_answer() {
         let answers = exchange(
-            |_, _| Ok(VirtualFile::default()),
+            |_, _| Ok(VirtualFile::new(Language::Tsx)),
             &[
                 json!({ "jsonrpc": "2.0", "method": "someNotification" }),
                 json!({ "jsonrpc": "2.0", "id": 1, "method": "someRequest" }),
