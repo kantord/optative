@@ -137,8 +137,9 @@ impl ProcessSupervisor {
     }
 
     /// Drains every tracked process by reconciling against an empty desired
-    /// set, driving each one through `Lifecycle::exit` (SIGTERM, then
-    /// SIGKILL after `SHUTDOWN_GRACE_PERIOD`).
+    /// set. Every process gets SIGTERM at once, and those still running after
+    /// `SHUTDOWN_GRACE_PERIOD` get SIGKILL, so this takes about one grace
+    /// period at most, however many processes are stuck.
     ///
     /// Dropping a `ProcessSupervisor` does not do this on its own: `Child`'s
     /// own `Drop` never kills its process, so call this explicitly before
@@ -153,7 +154,8 @@ impl ProcessSupervisor {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
+    use crate::SHUTDOWN_GRACE_PERIOD;
+    use std::time::{Duration, Instant};
 
     fn wait_for_line(rx: &mpsc::Receiver<StreamItem>, timeout: Duration) -> Option<StreamItem> {
         rx.recv_timeout(timeout).ok()
@@ -377,6 +379,77 @@ mod tests {
             supervisor.iter().count(),
             0,
             "supervisor should track nothing after shutdown_all"
+        );
+    }
+
+    #[test]
+    #[ignore = "slow"]
+    fn stuck_processes_share_one_grace_period() {
+        let (tx, rx) = mpsc::channel();
+        let mut supervisor = ProcessSupervisor::new(tx);
+
+        let mk = |key: &str, version: &str| ProcessSpec {
+            identity: ProcessIdentity {
+                bin: "/bin/sh".into(),
+                key: key.into(),
+            },
+            args: vec![
+                "-c".into(),
+                format!("trap '' TERM; echo {version}; sleep 60 & wait").into(),
+            ],
+            env: BTreeMap::new(),
+            current_dir: None,
+            props: None,
+        };
+        supervisor.reconcile(vec![mk("a", "v1"), mk("b", "v1"), mk("c", "v1")]);
+        for _ in 0..3 {
+            wait_for_line(&rx, Duration::from_secs(2)).expect("process should have started");
+        }
+
+        // One is restarted and two are removed, so both ways of leaving are covered.
+        let start = Instant::now();
+        supervisor.reconcile(vec![mk("a", "v2")]);
+        let elapsed = start.elapsed();
+
+        assert!(
+            elapsed >= SHUTDOWN_GRACE_PERIOD,
+            "killed early: {elapsed:?}"
+        );
+        assert!(
+            elapsed < SHUTDOWN_GRACE_PERIOD + Duration::from_secs(2),
+            "stuck processes were waited for one after another: {elapsed:?}"
+        );
+    }
+
+    #[test]
+    fn every_process_is_asked_to_stop_before_any_is_waited_for() {
+        let (tx, rx) = mpsc::channel();
+        let mut supervisor = ProcessSupervisor::new(tx);
+
+        let mk = |key: &str| ProcessSpec {
+            identity: ProcessIdentity {
+                bin: "/bin/sh".into(),
+                key: key.into(),
+            },
+            args: vec![
+                "-c".into(),
+                "trap 'sleep 0.5; exit' TERM; echo ready; sleep 60 & wait".into(),
+            ],
+            env: BTreeMap::new(),
+            current_dir: None,
+            props: None,
+        };
+        supervisor.reconcile(["a", "b", "c", "d"].map(mk).to_vec());
+        for _ in 0..4 {
+            wait_for_line(&rx, Duration::from_secs(2)).expect("process should have started");
+        }
+
+        let start = Instant::now();
+        supervisor.shutdown_all();
+        let elapsed = start.elapsed();
+        assert!(
+            elapsed < Duration::from_millis(1500),
+            "cleanups of 0.5s each ran one after another: {elapsed:?}"
         );
     }
 

@@ -10,7 +10,8 @@ use optative::Lifecycle;
 
 use super::{StreamItem, StreamKind, owned_child};
 
-/// How long [`Lifecycle::exit`] waits for SIGTERM before escalating to SIGKILL.
+/// How long a process gets to exit after SIGTERM before it is sent SIGKILL.
+/// Processes that are stopped together share one grace period.
 pub const SHUTDOWN_GRACE_PERIOD: Duration = Duration::from_secs(10);
 
 /// Backoff delay before the first respawn attempt after a crash.
@@ -66,6 +67,24 @@ pub struct ProcessState {
     /// Earliest time a respawn may happen; `None` means respawn is allowed
     /// as soon as an exit is observed.
     next_respawn_at: Option<Instant>,
+    /// When SIGTERM was sent; `None` until then.
+    stop_requested_at: Option<Instant>,
+}
+
+impl ProcessState {
+    /// Sends SIGTERM without waiting for the exit, and returns when it was sent.
+    /// Only the first call sends it, so the grace period runs from there.
+    pub(crate) fn request_stop(&mut self) -> Instant {
+        *self.stop_requested_at.get_or_insert_with(|| {
+            // The child is its own group leader (spawn sets process_group(0)), so
+            // its pid doubles as the pgid; signaling the group reaches grandchildren
+            // too. Valid until the child is reaped, and we signal before reaping.
+            // ESRCH if the group is already gone is fine; `exit` reaps the child.
+            let pgid = nix::unistd::Pid::from_raw(self.child.id() as i32);
+            let _ = nix::sys::signal::killpg(pgid, nix::sys::signal::Signal::SIGTERM);
+            Instant::now()
+        })
+    }
 }
 
 /// Error type for process spawning failures.
@@ -206,6 +225,7 @@ pub(super) fn spawn_process(
         last_seen_running: spawned_at,
         restart_count: 0,
         next_respawn_at: None,
+        stop_requested_at: None,
     })
 }
 
@@ -293,19 +313,16 @@ impl Lifecycle for ProcessSource {
         _ctx: &mut (),
         _output: &mut Self::Output,
     ) -> Result<(), Self::Error> {
-        // The child is its own group leader (spawn sets process_group(0)), so
-        // its pid doubles as the pgid; signaling the group reaches grandchildren
-        // too. Valid until the child is reaped, and we signal before reaping.
-        // ESRCH if the group is already gone is fine; the poll loop reaps it.
-        let pgid = nix::unistd::Pid::from_raw(state.child.id() as i32);
-        let _ = nix::sys::signal::killpg(pgid, nix::sys::signal::Signal::SIGTERM);
-
-        let deadline = Instant::now() + SHUTDOWN_GRACE_PERIOD;
-        while Instant::now() < deadline {
+        let deadline = state.request_stop() + SHUTDOWN_GRACE_PERIOD;
+        // Look at the child before the clock: waiting for another process may have
+        // used up the grace period, and this one may have exited meanwhile.
+        loop {
             match owned_child::try_wait(&mut state.child) {
                 Ok(Some(_)) => return Ok(()),
-                Ok(None) => thread::sleep(Duration::from_millis(50)),
-                Err(_) => break,
+                Ok(None) if Instant::now() < deadline => {
+                    thread::sleep(Duration::from_millis(50));
+                }
+                Ok(None) | Err(_) => break,
             }
         }
 
