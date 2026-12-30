@@ -15,6 +15,7 @@ pub use process::{
 pub use resource::Resource;
 pub use supervisor::{ProcessSpec, ProcessSupervisor};
 
+use std::collections::HashSet;
 use std::sync::mpsc;
 
 use optative::reconcile::ReconcileErrors;
@@ -52,6 +53,14 @@ impl ProcessPool {
         &mut self,
         desired: Vec<ProcessSource>,
     ) -> ReconcileErrors<ProcessIdentity, SpawnError> {
+        // Exits run one after another, so ask every leaving process to stop before
+        // the first of them is waited for.
+        let staying: HashSet<&ProcessIdentity> = desired.iter().map(|s| &s.identity).collect();
+        for (identity, state) in self.inner.iter_mut() {
+            if !staying.contains(identity) {
+                state.request_stop();
+            }
+        }
         self.inner.reconcile(desired, &mut (), &mut self.stream_tx)
     }
     pub fn get(&self, identity: &ProcessIdentity) -> Option<&ProcessState> {
