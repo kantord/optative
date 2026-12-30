@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.15](https://github.com/kantord/optative/compare/esto-v0.0.14...esto-v0.0.15) - 2026-12-30
+
+### Added
+
+- type check .op.mdx files without installing TypeScript ([#184](https://github.com/kantord/optative/pull/184))
+
 ## [0.0.14](https://github.com/kantord/optative/compare/esto-v0.0.13...esto-v0.0.14) - 2026-12-29
 
 ### Other

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.10](https://github.com/kantord/optative/compare/optative-script-mdx-v0.0.9...optative-script-mdx-v0.0.10) - 2026-12-30
+
+### Added
+
+- *(script)* let a content mapper produce plain JavaScript ([#185](https://github.com/kantord/optative/pull/185))
+- type check .op.mdx files without installing TypeScript ([#184](https://github.com/kantord/optative/pull/184))
+
 ## [0.0.9](https://github.com/kantord/optative/compare/optative-script-mdx-v0.0.8...optative-script-mdx-v0.0.9) - 2026-12-29
 
 ### Other
