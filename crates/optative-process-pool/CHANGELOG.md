@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.12](https://github.com/kantord/optative/compare/optative-process-pool-v0.0.11...optative-process-pool-v0.0.12) - 2026-12-30
+
+### Fixed
+
+- *(process-pool)* stop all processes at once instead of one after another ([#182](https://github.com/kantord/optative/pull/182))
+- *(process-pool)* keep reading output after invalid UTF-8 ([#181](https://github.com/kantord/optative/pull/181))
+
 ## [0.0.11](https://github.com/kantord/optative/compare/optative-process-pool-v0.0.10...optative-process-pool-v0.0.11) - 2026-12-29
 
 ### Added
