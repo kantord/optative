@@ -17,6 +17,32 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace -- -D warnings
 
+  licenses:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      # Cargo packages only what is inside a crate's own folder, so each crate links to the
+      # license files at the root of the repository.
+      - name: Check that every published crate carries its license files
+        run: |
+          missing=$(cargo metadata --no-deps --format-version 1 |
+            jq -r '.packages[] | select(.publish != []) | .name' |
+            while read -r crate; do
+              files=$(cargo package --list -p "$crate")
+              for license in LICENSE-APACHE LICENSE-MIT; do
+                grep -qx "$license" <<< "$files" || echo "$crate: $license"
+              done
+            done)
+          if [ -n "$missing" ]; then
+            echo "Published crates that would ship without a license file:"
+            echo "$missing"
+            exit 1
+          fi
+      - run: cargo install --locked cargo-deny
+      # Allowed licenses: deny.toml
+      - run: cargo deny --locked check licenses
+
   build_and_test:
     runs-on: ${{ matrix.os }}
     strategy:

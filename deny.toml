@@ -1,0 +1,18 @@
+# `cargo deny check licenses`: the licenses a dependency may carry. A crate passes if any
+# side of its license expression is met by this list, so "MIT OR LGPL" is fine and
+# plain "LGPL" is not. Every entry is permissive. Add one only after checking what it asks
+# of a released binary.
+[licenses]
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "Unlicense",
+    "Zlib",
+]
