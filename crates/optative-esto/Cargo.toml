@@ -21,6 +21,10 @@ clap = { version = "4", features = ["derive"] }
 rquickjs = { version = "0.15", features = ["loader"] }
 notify = "9"
 glob = "0.3"
+# Compiler internals published in lockstep, with no API stability promised between
+# releases. Bump the two together.
+tsrs_core = "=7.1.0"
+tsrs_execute = "=7.1.0"
 
 [build-dependencies]
 ts-rs = "12"

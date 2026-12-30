@@ -31,7 +31,8 @@ fn main() {
 //       "jsxFragmentFactory": "Fragment",
 //       "noEmit": true
 //     }},
-//     "include": ["**/*.op.tsx", "**/*.op.jsx", "esto.d.ts"]
+//     "contentMappers": [{{ "package": "./esto-content-mapper" }}],
+//     "include": ["**/*.op.tsx", "**/*.op.jsx", "**/*.op.mdx", "esto.d.ts"]
 //   }}
 
 // Global JSX namespace required for tsconfig jsxFactory: "h"

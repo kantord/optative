@@ -56,16 +56,22 @@ enum Command {
         #[arg(long)]
         limit: Option<usize>,
     },
-    /// Write esto's TypeScript ambient types (esto.d.ts + tsconfig.esto.json).
+    /// Write what TypeScript needs to check scripts: esto.d.ts, tsconfig.esto.json,
+    /// and the esto-content-mapper package that lets it read .op.mdx files.
     Types {
         #[arg(long, default_value = ".")]
         out: PathBuf,
     },
-    /// Like `types`, but also runs `tsc --noEmit` against the generated tsconfig.
+    /// Like `types`, but also type-checks the scripts. The TypeScript checker is
+    /// built in, so none has to be installed.
     TypeCheck {
         #[arg(long, default_value = ".")]
         out: PathBuf,
     },
+    /// Turns .op.mdx files into TypeScript for a compiler that starts this command
+    /// as a content mapper and talks to it over stdin/stdout.
+    #[command(hide = true)]
+    ContentMapper,
 }
 
 fn parse_trigger(s: &str) -> Result<WatchTrigger, String> {
@@ -118,24 +124,52 @@ fn cmd_types(out: &Path, also_check: bool) {
     let tsconfig_dest = out.join("tsconfig.esto.json");
     write_or_exit(&tsconfig_dest, esto::types::ESTO_TSCONFIG);
 
+    let mapper_dir = out.join(esto::types::MAPPER_DIR);
+    if let Err(e) = std::fs::create_dir_all(&mapper_dir) {
+        eprintln!("esto types: could not create {}: {e}", mapper_dir.display());
+        std::process::exit(1);
+    }
+    write_or_exit(
+        &mapper_dir.join("package.json"),
+        esto::types::MAPPER_PACKAGE,
+    );
+
     if also_check {
-        let status = std::process::Command::new("tsc")
-            .arg("--noEmit")
-            .arg("--project")
-            .arg(&tsconfig_dest)
-            .status()
-            .unwrap_or_else(|e| {
-                eprintln!("esto type-check: could not run tsc — is TypeScript installed? ({e})");
-                eprintln!("  Install with: npm install -g typescript");
-                std::process::exit(127);
-            });
-        std::process::exit(status.code().unwrap_or(1));
+        put_own_directory_on_path();
+        match esto::type_check::type_check(&tsconfig_dest) {
+            Ok(code) => std::process::exit(code),
+            Err(e) => {
+                eprintln!("esto type-check: {e}");
+                std::process::exit(1);
+            }
+        }
+    }
+}
+
+/// Makes the `esto` that the content mapper package names be this very binary, also
+/// when it was not started from `PATH`.
+fn put_own_directory_on_path() {
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let dirs = exe
+        .parent()
+        .map(Path::to_path_buf)
+        .into_iter()
+        .chain(std::env::split_paths(&path));
+    if let Ok(path) = std::env::join_paths(dirs) {
+        // SAFETY: called before the process starts any thread.
+        unsafe { std::env::set_var("PATH", path) };
     }
 }
 
 fn main() {
-    tracing_subscriber::fmt::init();
     let cli = Cli::parse();
+    // Logs go to stdout, which a content mapper must keep to its protocol.
+    if !matches!(cli.command, Command::ContentMapper) {
+        tracing_subscriber::fmt::init();
+    }
 
     match cli.command {
         Command::Run {
@@ -164,5 +198,11 @@ fn main() {
         }
         Command::Types { out } => cmd_types(&out, false),
         Command::TypeCheck { out } => cmd_types(&out, true),
+        Command::ContentMapper => {
+            if let Err(e) = esto::type_check::serve_content_mapper() {
+                eprintln!("esto content-mapper: {e}");
+                std::process::exit(1);
+            }
+        }
     }
 }

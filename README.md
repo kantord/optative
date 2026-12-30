@@ -118,6 +118,11 @@ desired set against it, calling the right hook for each item: the same reconcili
 `OptativeSet`/`OptativeJsonSet` do, just scripted. `esto --help` / `esto <subcommand> --help`
 has the full command reference (`run`, `watch`, `types`, `type-check`).
 
+`esto type-check` checks `.op.tsx` and `.op.mdx` scripts with a built-in TypeScript
+checker ([tsrs](https://github.com/oxc-project/tsrs)). The files it writes also work with
+TypeScript 7.1 or later itself, as long as `esto` is on your `PATH`:
+`tsc --runExternalCode --project tsconfig.esto.json`.
+
 Worked examples:
 - **[`examples/`](./examples)** — minimal, self-contained scripts in this repo.
 - **[kantord/meta.op](https://github.com/kantord/meta.op)** — governance across a whole

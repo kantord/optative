@@ -3,6 +3,7 @@
 //! CLI; expect breaking changes between 0.x releases.
 
 pub mod builtins;
+pub mod content_mapper;
 mod engine;
 pub mod jsx;
 pub mod loader;

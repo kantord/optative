@@ -7,6 +7,7 @@
 
 pub mod builtins;
 pub mod registry;
+pub mod type_check;
 pub mod types;
 pub mod watch;
 
