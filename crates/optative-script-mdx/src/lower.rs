@@ -13,9 +13,12 @@
 //! text-position JSX/expressions (mid-sentence, e.g. `a ~<Foo />~ b`) are
 //! rejected with a positioned error — not supported yet.
 
+use std::ops::Range;
+
 use markdown::mdast::Node;
 use markdown::unist::Position;
 use markdown::{MdxSignal, ParseOptions};
+use optative_script::content_mapper::{MapError, VirtualFile};
 
 /// Placeholder path oxc's `SourceType::from_path` uses to infer "parse as
 /// TSX" for the synthesized intermediate source. Never surfaced to the user
@@ -31,7 +34,18 @@ pub struct LowerError {
     path: String,
     line: usize,
     column: usize,
+    /// The bytes of the source the error is about.
+    range: Range<usize>,
     message: String,
+}
+
+impl From<LowerError> for MapError {
+    fn from(error: LowerError) -> Self {
+        Self {
+            message: error.message,
+            range: error.range,
+        }
+    }
 }
 
 struct Section {
@@ -48,14 +62,21 @@ struct Section {
 }
 
 enum Child {
-    /// Verbatim source text of a flow JSX element or flow `{expression}`.
-    Verbatim(String),
+    /// Where in the source a flow JSX element or flow `{expression}` is.
+    Verbatim(Range<usize>),
     Section(Section),
 }
 
 /// Lowers `.op.mdx` source (read from `path`, used only for diagnostics) to
 /// a synthetic TSX source string.
 pub fn lower_to_tsx(source: &str, path: &str) -> Result<String, LowerError> {
+    lower(source, path).map(VirtualFile::into_text)
+}
+
+/// Like [`lower_to_tsx`], but the result also knows which parts of it were copied
+/// from `source`, which is what a type checker needs to report errors in the
+/// `.op.mdx` file. Prose is not among them: it becomes string literals.
+pub fn lower(source: &str, path: &str) -> Result<VirtualFile, LowerError> {
     let mut options = ParseOptions::mdx();
     // markdown-rs calls this at each candidate blank-line/EOF boundary to
     // decide whether the accumulated `import`/`export` statement is done.
@@ -76,11 +97,12 @@ pub fn lower_to_tsx(source: &str, path: &str) -> Result<String, LowerError> {
     }));
 
     let tree = markdown::to_mdast(source, &options).map_err(|e| {
-        let (line, column) = point_from_message(&e);
+        let (line, column, range) = place_of_message(&e);
         LowerError {
             path: path.to_string(),
             line,
             column,
+            range,
             message: e.to_string(),
         }
     })?;
@@ -88,18 +110,25 @@ pub fn lower_to_tsx(source: &str, path: &str) -> Result<String, LowerError> {
     let root_children: &[Node] = tree.children().map(Vec::as_slice).unwrap_or(&[]);
     let (root_section, esm_statements) = build_root_section(source, path, root_children)?;
 
-    let mut body = String::new();
-    compile_root(&root_section, &mut body);
+    let mut out = VirtualFile::default();
+    for stmt in &esm_statements {
+        out.push_verbatim(source, stmt.clone());
+        out.push_generated("\n");
+    }
+    out.push_generated("export default () => (\n  ");
+    let body_start = out.text().len();
+    compile_root(&root_section, source, &mut out);
 
-    if body.contains("<Context")
+    if out.text()[body_start..].contains("<Context")
         && !esm_statements
             .iter()
-            .any(|s| binds_identifier(s, "Context"))
+            .any(|s| binds_identifier(&source[s.clone()], "Context"))
     {
         return Err(LowerError {
             path: path.to_string(),
             line: 1,
             column: 1,
+            range: 0..0,
             message: "this document has headings/prose, which are lowered to `<Context>` \
                       elements, but no `Context` import was found — add e.g. `import { Context } \
                       from 'esto'` at the top of the file"
@@ -107,14 +136,7 @@ pub fn lower_to_tsx(source: &str, path: &str) -> Result<String, LowerError> {
         });
     }
 
-    let mut out = String::new();
-    for stmt in &esm_statements {
-        out.push_str(stmt);
-        out.push('\n');
-    }
-    out.push_str("export default () => (\n  ");
-    out.push_str(&body);
-    out.push_str("\n);\n");
+    out.push_generated("\n);\n");
     Ok(out)
 }
 
@@ -127,27 +149,27 @@ pub fn lower_to_tsx(source: &str, path: &str) -> Result<String, LowerError> {
 /// multiple top-level units (e.g. `[<Thing name="widget" />]`). This avoids
 /// ever needing JSX fragment (`<>...</>`) shorthand, which would require the
 /// author to additionally import `Fragment` themselves for no real benefit.
-fn compile_root(section: &Section, out: &mut String) {
+fn compile_root(section: &Section, source: &str, out: &mut VirtualFile) {
     let has_context = section.heading_text.is_some() || !section.prose_parts.is_empty();
     if has_context {
-        compile_section(section, out);
+        compile_section(section, source, out);
         return;
     }
-    let items: Vec<String> = section
-        .children
-        .iter()
-        .map(|child| {
-            let mut item = String::new();
-            match child {
-                Child::Verbatim(text) => item.push_str(text),
-                Child::Section(sub) => compile_section(sub, &mut item),
-            }
-            item
-        })
-        .collect();
-    out.push('[');
-    out.push_str(&items.join(",\n"));
-    out.push(']');
+    out.push_generated("[");
+    for (index, child) in section.children.iter().enumerate() {
+        if index > 0 {
+            out.push_generated(",\n");
+        }
+        compile_child(child, source, out);
+    }
+    out.push_generated("]");
+}
+
+fn compile_child(child: &Child, source: &str, out: &mut VirtualFile) {
+    match child {
+        Child::Verbatim(range) => out.push_verbatim(source, range.clone()),
+        Child::Section(section) => compile_section(section, source, out),
+    }
 }
 
 /// The path oxc's source-type sniffing should see for a lowered `.op.mdx`
@@ -174,11 +196,12 @@ pub fn lower_to_tsx_with_frontmatter(
     options.constructs.frontmatter = true;
 
     let tree = markdown::to_mdast(source, &options).map_err(|e| {
-        let (line, column) = point_from_message(&e);
+        let (line, column, range) = place_of_message(&e);
         LowerError {
             path: path.to_string(),
             line,
             column,
+            range,
             message: e.to_string(),
         }
     })?;
@@ -195,6 +218,7 @@ pub fn lower_to_tsx_with_frontmatter(
             path: path.to_string(),
             line: 1,
             column: 1,
+            range: 0..0,
             message: "internal error: markdown-rs frontmatter node is missing position info"
                 .to_string(),
         })?
@@ -210,7 +234,7 @@ fn build_root_section(
     source: &str,
     path: &str,
     root_children: &[Node],
-) -> Result<(Section, Vec<String>), LowerError> {
+) -> Result<(Section, Vec<Range<usize>>), LowerError> {
     let mut esm_statements = Vec::new();
     let mut stack: Vec<Section> = vec![Section {
         depth: 0,
@@ -222,7 +246,7 @@ fn build_root_section(
     for node in root_children {
         match node {
             Node::MdxjsEsm(esm) => {
-                esm_statements.push(slice(source, path, esm.position.as_ref())?);
+                esm_statements.push(source_range(path, esm.position.as_ref())?);
             }
             Node::Heading(heading) => {
                 if let Some(pos) = find_inline_mdx(node) {
@@ -250,12 +274,12 @@ fn build_root_section(
                 });
             }
             Node::MdxJsxFlowElement(_) | Node::MdxFlowExpression(_) => {
-                let text = slice(source, path, node.position())?;
+                let range = source_range(path, node.position())?;
                 stack
                     .last_mut()
                     .unwrap()
                     .children
-                    .push(Child::Verbatim(text));
+                    .push(Child::Verbatim(range));
             }
             _ => {
                 let text = slice(source, path, node.position())?;
@@ -295,7 +319,7 @@ fn build_root_section(
     Ok((stack.pop().unwrap(), esm_statements))
 }
 
-fn compile_section(section: &Section, out: &mut String) {
+fn compile_section(section: &Section, source: &str, out: &mut VirtualFile) {
     let has_context = section.heading_text.is_some() || !section.prose_parts.is_empty();
     if has_context {
         let mut merged = String::new();
@@ -309,18 +333,15 @@ fn compile_section(section: &Section, out: &mut String) {
             merged.push_str(part);
         }
         let literal = serde_json::to_string(&merged).expect("String always serializes to JSON");
-        out.push_str("<Context value={");
-        out.push_str(&literal);
-        out.push_str("}>");
+        out.push_generated("<Context value={");
+        out.push_generated(&literal);
+        out.push_generated("}>");
     }
     for child in &section.children {
-        match child {
-            Child::Verbatim(text) => out.push_str(text),
-            Child::Section(sub) => compile_section(sub, out),
-        }
+        compile_child(child, source, out);
     }
     if has_context {
-        out.push_str("</Context>");
+        out.push_generated("</Context>");
     }
 }
 
@@ -536,13 +557,18 @@ fn find_inline_mdx(node: &Node) -> Option<&Position> {
 }
 
 fn slice(source: &str, path: &str, position: Option<&Position>) -> Result<String, LowerError> {
+    Ok(source[source_range(path, position)?].to_string())
+}
+
+fn source_range(path: &str, position: Option<&Position>) -> Result<Range<usize>, LowerError> {
     let pos = position.ok_or_else(|| LowerError {
         path: path.to_string(),
         line: 1,
         column: 1,
+        range: 0..0,
         message: "internal error: markdown-rs node is missing position info".to_string(),
     })?;
-    Ok(source[pos.start.offset..pos.end.offset].to_string())
+    Ok(pos.start.offset..pos.end.offset)
 }
 
 fn mk_error(path: &str, position: &Position, message: &str) -> LowerError {
@@ -550,15 +576,18 @@ fn mk_error(path: &str, position: &Position, message: &str) -> LowerError {
         path: path.to_string(),
         line: position.start.line,
         column: position.start.column,
+        range: position.start.offset..position.end.offset,
         message: message.to_string(),
     }
 }
 
-fn point_from_message(message: &markdown::message::Message) -> (usize, usize) {
+fn place_of_message(message: &markdown::message::Message) -> (usize, usize, Range<usize>) {
     match message.place.as_deref() {
-        Some(markdown::message::Place::Position(p)) => (p.start.line, p.start.column),
-        Some(markdown::message::Place::Point(p)) => (p.line, p.column),
-        None => (1, 1),
+        Some(markdown::message::Place::Position(p)) => {
+            (p.start.line, p.start.column, p.start.offset..p.end.offset)
+        }
+        Some(markdown::message::Place::Point(p)) => (p.line, p.column, p.offset..p.offset),
+        None => (1, 1, 0..0),
     }
 }
 

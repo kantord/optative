@@ -895,15 +895,6 @@ mod esto_types {
     /// This is the regression guard: if any of these patterns break, the d.ts is wrong.
     #[test]
     fn type_check_fixture_passes_tsc() {
-        if std::process::Command::new("tsc")
-            .arg("--version")
-            .status()
-            .map(|s| !s.success())
-            .unwrap_or(true)
-        {
-            eprintln!("tsc not found — skipping");
-            return;
-        }
         let dir = tempfile::tempdir().unwrap();
 
         let fixture = r##"
@@ -955,6 +946,56 @@ export default () => (
             Some(0),
             "esto type-check should exit 0 against the type-coverage fixture"
         );
+    }
+
+    /// Writes `script` to a fresh directory as `script.op.mdx` and type-checks it,
+    /// returning the exit code and what was printed.
+    fn type_check_mdx(script: &str) -> (Option<i32>, String) {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("script.op.mdx"), script).unwrap();
+        let output = esto()
+            .arg("type-check")
+            .current_dir(dir.path())
+            .output()
+            .unwrap();
+        (
+            output.status.code(),
+            String::from_utf8_lossy(&output.stdout).into_owned(),
+        )
+    }
+
+    #[test]
+    fn a_well_typed_mdx_script_passes_type_check() {
+        let script = fs::read_to_string(example("grounding.op.mdx")).unwrap();
+        let (code, stdout) = type_check_mdx(&script);
+        assert_eq!(code, Some(0), "got: {stdout}");
+    }
+
+    #[test]
+    fn a_type_error_in_mdx_is_reported_where_the_author_wrote_it() {
+        // The import sits below the prose, so lowering moves it above, and the
+        // non-ASCII prose makes byte and character offsets differ.
+        let (code, stdout) = type_check_mdx(
+            "# Überschrift — 🎉\n\nProse.\n\nimport { h, Context } from 'esto'\n\n\
+             export const Doc = (props: { name: string }) => <Context value={props.name} />\n\n\
+             ## Inner\n\n<Doc name={42} />\n",
+        );
+        assert_ne!(code, Some(0));
+        assert!(
+            stdout.contains("script.op.mdx(11,6): error TS2322"),
+            "got: {stdout}"
+        );
+    }
+
+    #[test]
+    fn a_syntax_error_in_mdx_is_reported_by_type_check() {
+        let (code, stdout) = type_check_mdx("Intro.\n\nHello <Foo /> world.\n");
+        assert_ne!(code, Some(0));
+        assert!(
+            stdout.contains("script.op.mdx(3,7): error"),
+            "got: {stdout}"
+        );
+        assert!(stdout.contains("not supported yet"), "got: {stdout}");
     }
 
     #[test]
