@@ -378,7 +378,7 @@ checksum = "f0440157235aa4badd45ea073af8de2ba44ffead74bf8a7833b215533c36f08e"
 
 [[package]]
 name = "esto"
-version = "0.0.14"
+version = "0.0.15"
 dependencies = [
  "clap",
  "glob",
@@ -980,7 +980,7 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 
 [[package]]
 name = "optative"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "serde",
  "serde_json",
@@ -990,7 +990,7 @@ dependencies = [
 
 [[package]]
 name = "optative-derive"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "optative",
  "proc-macro2",
@@ -1003,7 +1003,7 @@ dependencies = [
 
 [[package]]
 name = "optative-process-pool"
-version = "0.0.12"
+version = "0.0.13"
 dependencies = [
  "nix",
  "optative",
@@ -1017,7 +1017,7 @@ dependencies = [
 
 [[package]]
 name = "optative-script"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "optative",
  "oxc_allocator",
@@ -1036,7 +1036,7 @@ dependencies = [
 
 [[package]]
 name = "optative-script-mdx"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "markdown",
  "optative-script",
