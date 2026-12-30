@@ -84,6 +84,15 @@ pub enum SpawnError {
     },
 }
 
+/// Like [`BufRead::lines`], but invalid UTF-8 becomes U+FFFD instead of an error.
+fn lossy_lines(reader: impl BufRead) -> impl Iterator<Item = std::io::Result<String>> {
+    reader.split(b'\n').map(|line| {
+        let line = line?;
+        let line = line.strip_suffix(b"\r").unwrap_or(&line);
+        Ok(String::from_utf8_lossy(line).into_owned())
+    })
+}
+
 fn spawn_stdout_thread(
     stdout: std::process::ChildStdout,
     identity: ProcessIdentity,
@@ -91,7 +100,7 @@ fn spawn_stdout_thread(
 ) {
     thread::spawn(move || {
         let reader = std::io::BufReader::new(stdout);
-        for line in reader.lines() {
+        for line in lossy_lines(reader) {
             match line {
                 Ok(l) => {
                     let item = StreamItem {
@@ -112,7 +121,7 @@ fn spawn_stdout_thread(
 fn spawn_stderr_thread(stderr: std::process::ChildStderr, bin_name: String) {
     thread::spawn(move || {
         let reader = std::io::BufReader::new(stderr);
-        for line in reader.lines() {
+        for line in lossy_lines(reader) {
             match line {
                 Ok(l) => tracing::warn!(module = %bin_name, "{l}"),
                 Err(_) => break,
