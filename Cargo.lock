@@ -2173,9 +2173,9 @@ dependencies = [
 
 [[package]]
 name = "tsrs_core"
-version = "7.1.1"
+version = "7.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "90294ce3c0b40ebeb2f63b6c4f906575156a3f03580fef639a071afbcfb8d871"
+checksum = "b83410b42ed65c8d874b52c2f85702b3c6d08d94e1827651bb1b6f4e00919a7a"
 dependencies = [
  "dragonbox_ecma",
  "hashbrown 0.17.2",
