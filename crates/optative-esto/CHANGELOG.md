@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.16](https://github.com/kantord/optative/compare/esto-v0.0.15...esto-v0.0.16) - 2027-01-01
+
+### Fixed
+
+- *(deps)* update rust crate tsrs_core to v7.1.1 ([#189](https://github.com/kantord/optative/pull/189))
+- ship the license files in every published crate and check licenses in CI ([#188](https://github.com/kantord/optative/pull/188))
+
 ## [0.0.15](https://github.com/kantord/optative/compare/esto-v0.0.14...esto-v0.0.15) - 2026-12-30
 
 ### Added

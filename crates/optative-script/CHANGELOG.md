@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.17](https://github.com/kantord/optative/compare/optative-script-v0.0.16...optative-script-v0.0.17) - 2027-01-01
+
+### Fixed
+
+- ship the license files in every published crate and check licenses in CI ([#188](https://github.com/kantord/optative/pull/188))
+
 ## [0.0.16](https://github.com/kantord/optative/compare/optative-script-v0.0.15...optative-script-v0.0.16) - 2026-12-30
 
 ### Added
