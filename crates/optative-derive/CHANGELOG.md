@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.6](https://github.com/kantord/optative/compare/optative-derive-v0.0.5...optative-derive-v0.0.6) - 2027-01-01
+
+### Fixed
+
+- ship the license files in every published crate and check licenses in CI ([#188](https://github.com/kantord/optative/pull/188))
+
 ## [0.0.5](https://github.com/kantord/optative/compare/optative-derive-v0.0.4...optative-derive-v0.0.5) - 2026-12-30
 
 ### Other

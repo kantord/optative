@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.11](https://github.com/kantord/optative/compare/optative-script-mdx-v0.0.10...optative-script-mdx-v0.0.11) - 2027-01-01
+
+### Fixed
+
+- ship the license files in every published crate and check licenses in CI ([#188](https://github.com/kantord/optative/pull/188))
+
 ## [0.0.10](https://github.com/kantord/optative/compare/optative-script-mdx-v0.0.9...optative-script-mdx-v0.0.10) - 2026-12-30
 
 ### Added
